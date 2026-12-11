@@ -94,7 +94,7 @@ automation:
       data:
         value: '0'
     - data:
-        entity_id: climate.thermostat
+        entity_id: climate.thermostat_2
       action: ecobee.resume_program
     - metadata: {}
       data: {}

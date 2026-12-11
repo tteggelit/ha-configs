@@ -724,15 +724,15 @@ template:
         device_class: temperature
         state_class: measurement
         state: >
-          {{ state_attr('climate.thermostat','temperature') }}
+          {{ state_attr('climate.thermostat_2','temperature') }}
 
       - name: "Current Thermostat Fan Mode"
         state: >
-          {{ state_attr('climate.thermostat','fan_mode') }}
+          {{ state_attr('climate.thermostat_2','fan_mode') }}
 
       - name: "Current Thermostat Fan State"
         state: >
-          {{ state_attr('climate.thermostat','fan') }}
+          {{ state_attr('climate.thermostat_2','fan') }}
 
 ###############################################################################
 # ============================================================================
