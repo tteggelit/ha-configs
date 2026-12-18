@@ -62,7 +62,7 @@ automation:
           entity_id:
           - switch.living_room_side_lights_outlet
     - data:
-        entity_id: climate.thermostat_2
+        entity_id: climate.thermostat
       action: ecobee.resume_program
     - metadata: {}
       data: {}
@@ -94,7 +94,7 @@ automation:
       data:
         value: '0'
     - data:
-        entity_id: climate.thermostat_2
+        entity_id: climate.thermostat
       action: ecobee.resume_program
     - metadata: {}
       data: {}

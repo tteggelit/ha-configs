@@ -242,7 +242,7 @@ input_text:
   humidity_controller_climate_entity:
     name: Humidity Controller Climate Entity
     max: 255
-    initial: "climate.thermostat_2"
+    initial: "climate.thermostat"
     icon: mdi:thermostat
 
   # Internal data storage
@@ -481,7 +481,7 @@ automation:
     - condition: and
       conditions:
       - condition: state
-        entity_id: climate.thermostat_2
+        entity_id: climate.thermostat
         attribute: hvac_action
         state:
         - idle
@@ -495,12 +495,12 @@ automation:
       - condition: or
         conditions:
         - condition: state
-          entity_id: climate.thermostat_2
+          entity_id: climate.thermostat
           enabled: true
           state:
           - cool
         - condition: state
-          entity_id: climate.thermostat_2
+          entity_id: climate.thermostat
           state:
           - heat_cool
     actions:
@@ -508,7 +508,7 @@ automation:
         fan_mode: 'on'
       action: climate.set_fan_mode
       target:
-        entity_id: climate.thermostat_2
+        entity_id: climate.thermostat
     mode: single
 
   - id: '1715649661226'
@@ -517,7 +517,7 @@ automation:
       fan running
     triggers:
     - entity_id:
-      - climate.thermostat_2
+      - climate.thermostat
       attribute: fan_mode
       to:
       - 'on'
@@ -527,7 +527,7 @@ automation:
         seconds: 0
       trigger: state
     - entity_id:
-      - climate.thermostat_2
+      - climate.thermostat
       attribute: hvac_action
       to:
       - cooling
@@ -538,7 +538,7 @@ automation:
         fan_mode: auto
       action: climate.set_fan_mode
       target:
-        entity_id: climate.thermostat_2
+        entity_id: climate.thermostat
     mode: single
 
 # Template sensors
@@ -724,15 +724,15 @@ template:
         device_class: temperature
         state_class: measurement
         state: >
-          {{ state_attr('climate.thermostat_2','temperature') }}
+          {{ state_attr('climate.thermostat','temperature') }}
 
       - name: "Current Thermostat Fan Mode"
         state: >
-          {{ state_attr('climate.thermostat_2','fan_mode') }}
+          {{ state_attr('climate.thermostat','fan_mode') }}
 
       - name: "Current Thermostat Fan State"
         state: >
-          {{ state_attr('climate.thermostat_2','fan') }}
+          {{ state_attr('climate.thermostat','fan') }}
 
 ###############################################################################
 # ============================================================================
