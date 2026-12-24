@@ -26,10 +26,9 @@
 #    - "Humidity Controller Humidifier Entity" -> Change to your humidifier
 #    - "Humidity Controller Climate Entity" -> Change to your thermostat
 #
-# Alternatively, edit the initial values in the configuration below:
-#    humidity_controller_weather_entity: initial: "weather.YOUR_WEATHER"
-#    humidity_controller_humidifier_entity: initial: "humidifier.YOUR_HUMIDIFIER"
-#    humidity_controller_climate_entity: initial: "climate.YOUR_THERMOSTAT"
+# These helpers (and the tuning helpers below) deliberately have no `initial:`
+# value, so whatever you set in the UI survives a restart. `initial:` would
+# force them back to the YAML value on every HA start.
 #
 ###############################################################################
 # ============================================================================
@@ -87,19 +86,22 @@
 #    - Determines how cold your window's inner surface will be
 #    - Formula: Indoor_temp - (Indoor_temp - Outdoor_temp) × (R_interior / (R_window + R_interior))
 #    - Example with -5°F outside, 68°F inside, R-2.0 windows:
-#      Surface temp = 68 - (68 - (-5)) × (0.68 / (2.0 + 0.68)) = 51°F
+#      Surface temp = 68 - (68 - (-5)) × (0.68 / (2.0 + 0.68)) = 49.5°F
 #
 # 3. CALCULATE SAFE HUMIDITY LEVEL (using Magnus formula)
 #    - Calculates the maximum humidity where dew point equals surface temperature
 #    - This is the point where condensation would form
-#    - Subtracts 5% safety margin
-#    - Example: At 68°F indoor with 51°F surface -> ~40% max humidity -> 35% with margin
+#    - Subtracts the configurable safety margin (default 10%)
+#    - Example: At 68°F indoor with 49.5°F surface -> ~52% max humidity -> ~42% with margin
 #
 # 4. DETERMINE TARGET HUMIDITY (with rate limiting and offset)
 #    - Applies your manual offset adjustment
-#    - Applies asymmetric rate limiting (drops immediately, rises slowly at X%/hr)
+#    - Applies asymmetric rate limiting (drops immediately, rises at most X% once
+#      per hour, on the top of the hour)
 #    - Clamps between 15-50% (humidity too low is uncomfortable (dry, static buildup),
-#      too high and condensation can develop)
+#      too high and condensation can develop). With the defaults (R-2.0, 10% margin,
+#      68°F indoors) the calculated level stays at the 50% cap until the forecast
+#      low drops below roughly 11°F, so a flat 50% in mild weather is expected.
 #
 # ADJUSTING FOR YOUR SITUATION:
 #
@@ -124,16 +126,16 @@
 #
 # EXAMPLE SCENARIOS:
 #
-#   Scenario: -5°F outside, 68°F inside
+#   Scenario: -5°F outside, 68°F inside, default 10% safety margin
 #
 #   R-1.0 windows (single-pane):
-#     Surface temp = 46°F -> Safe humidity ≈ 25% -> Target = 20-25%
+#     Surface temp = 38.5°F -> Condensation at ≈ 34% -> Target ≈ 24%
 #
 #   R-2.0 windows (standard double-pane):
-#     Surface temp = 51°F -> Safe humidity ≈ 35% -> Target = 30-35%
+#     Surface temp = 49.5°F -> Condensation at ≈ 52% -> Target ≈ 42%
 #
 #   R-3.0 windows (low-E double-pane):
-#     Surface temp = 54°F -> Safe humidity ≈ 42% -> Target = 37-42%
+#     Surface temp = 54.5°F -> Condensation at ≈ 62% -> Target = 50% (capped)
 #
 ###############################################################################
 # ============================================================================
@@ -186,7 +188,7 @@
 #    Application: User-configurable parameter that reflects their actual
 #                 window quality, making calculations personalized.
 #
-# 4. SAFETY MARGIN (-5% from calculated maximum)
+# 4. SAFETY MARGIN (configurable, default -10% from calculated maximum)
 #    Source: Industry practice from HVAC and building science
 #    Reference: Building Science Corporation, "Understanding Vapor Barriers"
 #
@@ -226,30 +228,31 @@
 # ============================================================================
 # CONFIGURATION - Change these to match your entities
 # ============================================================================
+# No `initial:` on any helper here: HA restores their last value across
+# restarts, so changes made in the UI stick. The defaults HA used when these
+# were first created were: weather.forecast_home, humidifier.thermostat,
+# climate.thermostat, offset 0, R-value 2.0, safety margin 10, forecast days 3,
+# max increase 2.
 input_text:
   humidity_controller_weather_entity:
     name: Humidity Controller Weather Entity
     max: 255
-    initial: "weather.forecast_home"
     icon: mdi:weather-partly-cloudy
 
   humidity_controller_humidifier_entity:
     name: Humidity Controller Humidifier Entity
     max: 255
-    initial: "humidifier.thermostat"
     icon: mdi:air-humidifier
 
   humidity_controller_climate_entity:
     name: Humidity Controller Climate Entity
     max: 255
-    initial: "climate.thermostat"
     icon: mdi:thermostat
 
   # Internal data storage
   humidity_controller_forecast_data:
     name: Humidity Controller Forecast Data
     max: 255
-    initial: "[]"
 
 # Input numbers for configuration
 input_number:
@@ -260,7 +263,6 @@ input_number:
     step: 1
     unit_of_measurement: "%"
     icon: mdi:water-percent
-    initial: 0
 
   humidity_controller_r_value:
     name: Humidity Controller Window R-Value
@@ -269,7 +271,6 @@ input_number:
     step: 0.5
     unit_of_measurement: "R"
     icon: mdi:window-closed-variant
-    initial: 2.0
     # R-value guide:
     # 1.0 = Single pane
     # 2.0 = Double pane (standard)
@@ -284,7 +285,6 @@ input_number:
     step: 1
     unit_of_measurement: "%"
     icon: mdi:shield-check
-    initial: 10
     # Additional safety margin beyond calculations
     # Default 10%
     # Increase if you see condensation, decrease if too dry
@@ -296,7 +296,6 @@ input_number:
     step: 1
     unit_of_measurement: "days"
     icon: mdi:calendar-clock
-    initial: 3
     # How many days of forecasted lows to consider
     # Lower = more responsive to immediate weather
     # Higher = more conservative, considers further out cold snaps
@@ -308,19 +307,8 @@ input_number:
     step: 1
     unit_of_measurement: "%/hr"
     icon: mdi:arrow-up-bold
-    initial: 2
     # Rate limit for humidity increases
     # Decreases are immediate (no limit)
-
-  # Helper to store last humidity target for rate limiting
-  humidity_controller_last_target:
-    name: Humidity Controller Last Target
-    min: 0
-    max: 100
-    step: 1
-    unit_of_measurement: "%"
-    icon: mdi:water-percent
-    initial: 35
 
 # Automation to fetch forecast data
 automation:
@@ -352,25 +340,6 @@ automation:
             {% set forecast_slice = forecast_list[0:days_to_check] %}
             {% set simplified = forecast_slice | map(attribute='templow') | list %}
             {{ simplified | tojson }}
-
-  - id: humidity_controller_update_last_target
-    alias: "Humidity Controller Update Last Target"
-    description: "Stores the current target for rate limiting calculations"
-    mode: single
-    triggers:
-      - trigger: state
-        entity_id: sensor.humidity_controller_target_humidity_level
-        to: ~
-    conditions:
-      - condition: template
-        value_template: >
-          {{ trigger.to_state is not none and trigger.to_state.state not in ['unavailable', 'unknown', 'none'] }}
-    actions:
-      - action: input_number.set_value
-        target:
-          entity_id: input_number.humidity_controller_last_target
-        data:
-          value: "{{ states('sensor.humidity_controller_target_humidity_level') | int(35) }}"
 
   - id: humidity_controller_update_current_target
     alias: "Humidity Controller Update Current Target"
@@ -404,7 +373,10 @@ automation:
         data:
           message: >
             Humidity updated to {{ states('sensor.humidity_controller_target_humidity_level') }}%
-            (Safe: {{ states('sensor.humidity_controller_safe_humidity_level') }}%,
+            (humidifier was reporting
+            {{ state_attr(states('input_text.humidity_controller_humidifier_entity'), 'humidity') }}%
+            in mode {{ state_attr(states('input_text.humidity_controller_humidifier_entity'), 'mode') }};
+            Safe: {{ states('sensor.humidity_controller_safe_humidity_level') }}%,
             Surface temp: {{ states('sensor.humidity_controller_indoor_surface_temperature') }}°F,
             Forecast low: {{ states('sensor.humidity_controller_forecast_low_temperature') }}°F,
             Rate limited: {{ state_attr('sensor.humidity_controller_target_humidity_level', 'rate_limited') }})
@@ -675,49 +647,6 @@ template:
           forecast_low: >
             {{ states('sensor.humidity_controller_forecast_low_temperature') }}
 
-      - name: "Humidity Controller Target Humidity Level"
-        # unique_id: humidity_controller_target_humidity_level
-        unit_of_measurement: "%"
-        icon: mdi:water-percent
-        state: >
-          {% set safe_humidity = states('sensor.humidity_controller_safe_humidity_level') | float(35) %}
-          {% set last_target = states('input_number.humidity_controller_last_target') | float(35) %}
-          {% set offset = states('input_number.humidity_controller_offset') | float(0) %}
-          {% set max_increase = states('input_number.humidity_controller_max_increase') | float(2) %}
-
-          {# Calculate desired target with offset #}
-          {% set desired_target = safe_humidity + offset %}
-
-          {# Apply asymmetric rate limiting #}
-          {% if desired_target < last_target %}
-            {# Allow immediate decreases (rapid response to cold) #}
-            {% set new_target = desired_target %}
-          {% else %}
-            {# Limit increases to max_increase per hour #}
-            {% set new_target = [desired_target, last_target + max_increase] | min %}
-          {% endif %}
-
-          {# Clamp between 15-50% #}
-          {{ [15, [new_target, 50] | min] | max | int }}
-        availability: >
-          {{ states('sensor.humidity_controller_safe_humidity_level') not in ['unavailable', 'unknown', 'none'] }}
-        attributes:
-          safe_humidity_calculated: >
-            {{ states('sensor.humidity_controller_safe_humidity_level') }}
-          last_target: >
-            {{ states('input_number.humidity_controller_last_target') }}
-          desired_target_before_rate_limit: >
-            {% set safe_humidity = states('sensor.humidity_controller_safe_humidity_level') | float(35) %}
-            {% set offset = states('input_number.humidity_controller_offset') | float(0) %}
-            {{ safe_humidity + offset }}
-          rate_limited: >
-            {% set safe_humidity = states('sensor.humidity_controller_safe_humidity_level') | float(35) %}
-            {% set last_target = states('input_number.humidity_controller_last_target') | float(35) %}
-            {% set offset = states('input_number.humidity_controller_offset') | float(0) %}
-            {{ (safe_humidity + offset) > last_target }}
-          applied_offset: >
-            {{ states('input_number.humidity_controller_offset') }}
-
       # Used by the HVAC fan recirculation automations above.
       - name: "Current Thermostat Setpoint"
         unit_of_measurement: "°F"
@@ -733,6 +662,61 @@ template:
       - name: "Current Thermostat Fan State"
         state: >
           {{ state_attr('climate.thermostat','fan') }}
+
+  # Target humidity, rate limited. This is a trigger-based sensor so the limit
+  # actually holds: it reads its own previous state and only lets the target
+  # rise (by at most Max Increase) on the hourly tick. Decreases apply on any
+  # trigger. The old state-based version fed itself through a "last target"
+  # helper, so every increase triggered another increase within seconds.
+  - triggers:
+      - trigger: time_pattern
+        minutes: 0
+        id: hourly
+      - trigger: homeassistant
+        event: start
+        id: start
+      - trigger: state
+        entity_id:
+          - sensor.humidity_controller_safe_humidity_level
+          - input_number.humidity_controller_offset
+        id: inputs_changed
+    actions:
+      - variables:
+          previous: >
+            {{ states('sensor.humidity_controller_target_humidity_level') | int(-1) }}
+          safe_available: >
+            {{ has_value('sensor.humidity_controller_safe_humidity_level') }}
+          desired: >
+            {%- set safe = states('sensor.humidity_controller_safe_humidity_level') | float(0) -%}
+            {%- set offset = states('input_number.humidity_controller_offset') | float(0) -%}
+            {{ [15, [safe + offset, 50] | min] | max | int }}
+          new_target: >
+            {%- set prev = previous | int(-1) -%}
+            {%- set want = desired | int(0) -%}
+            {%- set max_increase = states('input_number.humidity_controller_max_increase') | int(2) -%}
+            {%- if not safe_available -%}
+              {{ prev }}
+            {%- elif prev < 0 or want <= prev -%}
+              {{ want }}
+            {%- elif trigger.id == 'hourly' -%}
+              {{ [want, prev + max_increase] | min }}
+            {%- else -%}
+              {{ prev }}
+            {%- endif -%}
+    sensor:
+      - name: "Humidity Controller Target Humidity Level"
+        # unique_id: humidity_controller_target_humidity_level
+        unit_of_measurement: "%"
+        icon: mdi:water-percent
+        state: "{{ new_target }}"
+        availability: "{{ new_target | int(-1) >= 0 }}"
+        attributes:
+          safe_humidity_calculated: "{{ states('sensor.humidity_controller_safe_humidity_level') }}"
+          previous_target: "{{ previous }}"
+          desired_target_before_rate_limit: "{{ desired }}"
+          rate_limited: "{{ safe_available and desired | int(0) > new_target | int(0) }}"
+          applied_offset: "{{ states('input_number.humidity_controller_offset') }}"
+          last_trigger: "{{ trigger.id }}"
 
 ###############################################################################
 # ============================================================================
